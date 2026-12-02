@@ -1,0 +1,15 @@
+# Build output
+/target
+
+# Release packages, published as GitHub release assets rather than committed
+/dist
+
+# Python caches of the scripts in packaging/ and scripts/
+__pycache__/
+
+# One-time local helpers for the first publication, and the folders they
+# move into .github: not part of the project
+/installer/install-workflows.ps1
+/installer/publish-github.ps1
+/workflows-pending
+/github-pending

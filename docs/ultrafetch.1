@@ -1,0 +1,224 @@
+.TH ULTRAFETCH 1 2026-11-27 "ultrafetch 0.2.0" "User Commands"
+.SH NAME
+ultrafetch \- show a summary of the system beside its logo
+.SH SYNOPSIS
+.B ultrafetch
+.RI [ options ]
+.SH DESCRIPTION
+.B ultrafetch
+prints a summary of the machine (operating system, processor, graphics,
+memory, disks and more) beside the logo of the operating system, in the
+terminal.
+Every probe is a direct system call or system file read, and only the probes
+behind the lines that will be shown run, so a run takes a few milliseconds.
+.PP
+Run without options, it shows every line the system can report, except
+.BR Board ,
+.B BIOS
+and
+.BR Processes ,
+which are shown only when named.
+Settings can be kept in a configuration file (see
+.BR FILES ).
+Options typed on the command line take precedence over it.
+.SH OPTIONS
+.SS Choosing the lines
+.TP
+.B \-\-short
+Shows only OS, Kernel, Display, CPU, GPU, Memory, Swap, Disk, Local IP and
+Locale, then the colours.
+.TP
+.B \-\-shorter
+Shows only OS, Kernel, Local IP and Locale, then the colours.
+.TP
+.BR \-s ", " \-\-structure " \fIlist\fR"
+Shows only the lines named, in that order, separated by
+.BR : ,
+for example
+.BR OS:CPU:Memory:Disk .
+A name also matches its numbered or detailed lines:
+.B GPU
+selects
+.B GPU 1
+and
+.BR "GPU 2" .
+.TP
+.B \-\-list\-modules
+Lists the line names usable with
+.BR \-\-structure .
+.SS Choosing the logo
+.TP
+.BR \-l ", " \-\-logo " \fIname\fR"
+Uses another built-in logo:
+.BR windows11 ,
+.BR windows10 ,
+.BR linux ,
+.BR macos ,
+.B generic
+or
+.BR none .
+.TP
+.BR \-n ", " \-\-no\-logo
+Hides the logo (same as
+.BR "\-\-logo none" ).
+.TP
+.BI \-\-logo\-file " path"
+Uses a logo from a text file in Fastfetch's format, where
+.B $1
+to
+.B $9
+switch colours.
+.TP
+.BI \-\-logo\-colors " list"
+Colours for
+.BR $1 ,
+.BR $2 ...
+in a logo file, separated by commas: either
+.BI # rrggbb
+or a name such as
+.B red
+or
+.BR bright\-blue .
+.TP
+.B \-\-list\-logos
+Lists the logo names, the logo files folder and the file used automatically,
+if any.
+.SS Choosing the output
+.TP
+.BR \-j ", " \-\-json
+Prints the summary as JSON, for scripts.
+.TP
+.B \-\-color
+Always uses colours, even when the output goes to a file or a pipe.
+.TP
+.BR \-\-no\-color ", " \-\-plain ", " \-\-pipe
+Never uses colours.
+By default, colours are used only in a terminal, and only when
+.B NO_COLOR
+is not set.
+.SS Configuration file
+.TP
+.BI \-\-config " path"
+Reads this configuration file instead of the default one.
+.TP
+.B \-\-no\-config
+Ignores the configuration file.
+.TP
+.B \-\-gen\-config
+Writes a configuration file to fill in, with every setting commented out.
+An existing file is kept.
+With
+.BR \-\-config ,
+writes to that path.
+.TP
+.B \-\-gen\-config\-force
+Same, replacing an existing file.
+.SS Other
+.TP
+.B \-\-time
+Shows the machine's local date and time.
+.TP
+.BI \-\-completions " shell"
+Prints a tab completion script for
+.BR bash ,
+.BR zsh ,
+.B fish
+or
+.BR powershell .
+.TP
+.BR \-h ", " \-\-help
+Shows the help.
+.TP
+.BR \-V ", " \-\-version
+Shows the version.
+.TP
+.B \-\-about
+Shows the version and the credits.
+.SH MODULES
+OS, Host, Board, BIOS, Kernel, Uptime, Processes, Packages, Shell, Display,
+DE, WM, WM Theme, Theme, Icons, Font, Cursor, Terminal, Terminal Font, CPU,
+GPU, Memory, Swap, Disk, Local IP, Battery, Locale, Colors.
+.PP
+.B Colors
+is the row of colour blocks, drawn in the colours of the terminal's own
+theme; it appears only when colours are on.
+.B Terminal Font
+is read from the settings of Windows Terminal, the Windows console,
+Visual Studio Code, kitty, Alacritty, foot, Konsole or Xfce Terminal.
+.SH FILES
+.TP
+.I ~/.config/ultrafetch/config.toml
+The configuration file
+.RI ( $XDG_CONFIG_HOME/ultrafetch/config.toml
+when that variable is set).
+It holds
+.B key = value
+lines in a small part of TOML.
+The settings are
+.B structure
+(a list of line names),
+.B logo
+(a built-in logo name),
+.B logo_file
+(a path; a relative one starts from the configuration folder),
+.B logo_colors
+(a list of colours) and
+.B color
+.RB ( \(dqauto\(dq ", " \(dqalways\(dq " or " \(dqnever\(dq ).
+A mistake stops the program with a message giving the line.
+.TP
+.I ~/.config/ultrafetch/logos/
+Logo files used automatically, named after the system as Fastfetch names its
+own: the
+.B ID
+of
+.I /etc/os\-release
+(for example
+.IR ubuntu.txt ),
+then each name in its
+.BR ID_LIKE ,
+then
+.IR linux.txt ;
+.I macos.txt
+on macOS.
+.PP
+On Windows, both live in
+.IR %APPDATA%\(rsultrafetch .
+.SH ENVIRONMENT
+.TP
+.B NO_COLOR
+When set, colours are off unless
+.B \-\-color
+is given.
+.TP
+.B XDG_CONFIG_HOME
+Folder holding the
+.I ultrafetch
+settings folder, instead of
+.IR ~/.config .
+.SH EXIT STATUS
+.B 0
+on success;
+.B 2
+for an unknown option, a missing value, or a problem with the configuration
+file or a logo file.
+.SH EXAMPLES
+.TP
+.B ultrafetch \-\-short
+The main lines only.
+.TP
+.B ultrafetch \-s OS:CPU:GPU:Memory \-\-no\-logo
+Four lines, without the logo.
+.TP
+.B ultrafetch \-\-shorter \-\-json
+A few lines as JSON.
+.TP
+.B source <(ultrafetch \-\-completions bash)
+Tab completion in the current bash session.
+.SH SEE ALSO
+.BR fastfetch (1),
+.BR neofetch (1)
+.SH AUTHOR
+Created in Rust by Bulls64 (https://github.com/Bulls64).
+Inspired by Fastfetch (https://github.com/fastfetch\-cli/fastfetch).
+Released under the MIT License.

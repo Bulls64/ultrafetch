@@ -1,0 +1,211 @@
+name: CI
+
+# On every push and pull request: the compiler and unit tests where Rust runs,
+# and the program itself, run by scripts/smoke-test.sh, on every system that
+# GitHub can provide: native machines, virtual machines for the BSDs, and the
+# Android emulator. A system counts as tested once its job passes here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  versions:
+    name: Version consistency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/release.py check
+
+  test:
+    name: Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x86_64, os: ubuntu-latest }
+          - { name: Windows x64, os: windows-latest }
+          - { name: macOS Apple Silicon, os: macos-latest }
+          - { name: macOS Intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --release --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --release
+      - name: Build
+        run: cargo build --release
+      # Git Bash runs the same script on Windows.
+      - name: Smoke test
+        shell: bash
+        run: sh scripts/smoke-test.sh "target/release/ultrafetch${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+  # GitHub's ARM machines are free for public repositories only.
+  test-arm:
+    name: Test (${{ matrix.name }})
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux aarch64, os: ubuntu-24.04-arm }
+          - { name: Windows ARM64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --release --all-targets -- -D warnings
+      - name: Unit tests
+        run: cargo test --release
+      - name: Build
+        run: cargo build --release
+      - name: Smoke test
+        shell: bash
+        run: sh scripts/smoke-test.sh "target/release/ultrafetch${{ runner.os == 'Windows' && '.exe' || '' }}"
+
+  # The BSDs run in virtual machines, with the Rust their own packages provide.
+  freebsd:
+    name: Test (FreeBSD, VM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y rust
+          run: |
+            cargo test --release
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+
+  netbsd:
+    name: Test (NetBSD, VM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/netbsd-vm@v1
+        with:
+          usesh: true
+          prepare: /usr/sbin/pkg_add rust
+          run: |
+            cargo test --release
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+
+  openbsd:
+    name: Test (OpenBSD, VM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg_add rust
+          run: |
+            cargo test --release
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+
+  dragonfly:
+    name: Test (DragonFly, VM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/dragonflybsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y rust
+          run: |
+            cargo test --release
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+
+  android:
+    name: Test (Android x86_64, emulator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+          components: clippy
+      # The Android NDK is preinstalled; its clang links the binaries.
+      # API 24 (Android 7.0) is Termux's minimum.
+      - name: Clippy and build (aarch64, x86_64)
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android24-clang"
+          for target in aarch64-linux-android x86_64-linux-android; do
+            cargo clippy --release --target "$target" -- -D warnings
+            cargo build --release --target "$target"
+          done
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          script: |
+            adb push target/x86_64-linux-android/release/ultrafetch /data/local/tmp/ultrafetch
+            adb push scripts/smoke-test.sh /data/local/tmp/smoke-test.sh
+            adb shell chmod 755 /data/local/tmp/ultrafetch
+            adb shell "cd /data/local/tmp && TMPDIR=/data/local/tmp sh smoke-test.sh ./ultrafetch OS Host Kernel Uptime CPU Memory"
+
+  # Targets checked by the compiler with the latest Rust, beside the runs
+  # above: the BSD machines use their own, older Rust, and the ARM ones are
+  # unavailable to private repositories.
+  cross-check:
+    name: Check (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-pc-windows-msvc
+          - aarch64-unknown-linux-gnu
+          - x86_64-unknown-freebsd
+          - x86_64-unknown-netbsd
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy
+      - run: cargo clippy --release --target ${{ matrix.target }} -- -D warnings
+
+  # OpenBSD and DragonFly have no prebuilt standard library (Rust Tier 3):
+  # it is built from source, which needs the nightly toolchain.
+  tier3-check:
+    name: Check (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-openbsd, x86_64-unknown-dragonfly]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      # Without -D warnings: it would also apply to the standard library
+      # rebuilt from source, whose own warnings are not Ultrafetch's.
+      - run: cargo check --release -Zbuild-std=std,panic_abort --target ${{ matrix.target }}

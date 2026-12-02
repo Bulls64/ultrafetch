@@ -1,0 +1,19 @@
+name: Feature request
+description: A line, an option or a system Ultrafetch could support.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Ultrafetch to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful to you?
+  - type: textarea
+    id: how
+    attributes:
+      label: Where could the information come from?
+      description: If you know it, the file, command or system call that provides it on your system.

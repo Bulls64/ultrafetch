@@ -1,0 +1,176 @@
+name: Release
+
+# Pushing a tag such as v0.2.0 builds every package and prepares a draft
+# release with them; it is published by hand once checked.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Before building anything: the five places holding the version agree and,
+  # for a tag, it matches the tag and CHANGELOG.md gives the release date.
+  check:
+    name: Version check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions
+        run: python3 scripts/release.py check ${{ startsWith(github.ref, 'refs/tags/') && format('--tag {0}', github.ref_name) || '' }}
+
+  windows:
+    name: Windows installers (x64, ARM64)
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installers
+        shell: pwsh
+        run: ./installer/build.ps1
+      - name: Smoke test (x64)
+        shell: bash
+        run: sh scripts/smoke-test.sh target/x86_64-pc-windows-msvc/release/ultrafetch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux archives (x86_64, aarch64)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu
+      - name: Install zig and cargo-zigbuild
+        run: |
+          pip install ziglang
+          cargo install cargo-zigbuild --locked
+      - name: Build and package
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          mkdir -p dist
+          for arch in x86_64 aarch64; do
+            # glibc 2.17: runs on practically every distribution.
+            cargo zigbuild --release --target "$arch-unknown-linux-gnu.2.17"
+            name="ultrafetch-$version-linux-$arch"
+            mkdir -p "stage/$name"
+            install -m 755 "target/$arch-unknown-linux-gnu/release/ultrafetch" "stage/$name/"
+            cp README.md LICENSE docs/ultrafetch.1 "stage/$name/"
+            tar -C stage -czf "dist/$name.tar.gz" "$name"
+          done
+      - name: Smoke test (x86_64)
+        run: sh scripts/smoke-test.sh target/x86_64-unknown-linux-gnu/release/ultrafetch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  macos:
+    name: macOS archives (Apple Silicon, Intel)
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Build and package
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          mkdir -p dist
+          for arch in aarch64 x86_64; do
+            cargo build --release --target "$arch-apple-darwin"
+            name="ultrafetch-$version-macos-$arch"
+            mkdir -p "stage/$name"
+            install -m 755 "target/$arch-apple-darwin/release/ultrafetch" "stage/$name/"
+            cp README.md LICENSE docs/ultrafetch.1 "stage/$name/"
+            tar -C stage -czf "dist/$name.tar.gz" "$name"
+          done
+      - name: Smoke test (Apple Silicon)
+        run: sh scripts/smoke-test.sh target/aarch64-apple-darwin/release/ultrafetch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android archives (aarch64, x86_64)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      # GitHub's Ubuntu machines come with the Android NDK, whose clang links
+      # the binaries. API 24 (Android 7.0) is Termux's minimum.
+      - name: Build and package
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$bin/x86_64-linux-android24-clang"
+          mkdir -p dist
+          for arch in aarch64 x86_64; do
+            cargo build --release --target "$arch-linux-android"
+            name="ultrafetch-$version-android-$arch"
+            mkdir -p "stage/$name"
+            install -m 755 "target/$arch-linux-android/release/ultrafetch" "stage/$name/"
+            cp README.md LICENSE docs/ultrafetch.1 "stage/$name/"
+            tar -C stage -czf "dist/$name.tar.gz" "$name"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [windows, linux, macos, android]
+    # A manual run only builds the packages; releasing needs a tag.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      # Scoop, winget, Homebrew and AUR files, filled in with this release's
+      # addresses and checksums, ready to submit (see packaging/README.md).
+      - name: Package manager files
+        run: python3 packaging/generate.py --version "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY" --dist dist --out "dist/ultrafetch-${GITHUB_REF_NAME#v}-packaging.zip"
+      # Every expected file is there, each archive holds the binary, README,
+      # licence and man page, each binary carries this version, and the
+      # checksums match: nothing is published otherwise.
+      - name: Verify the release files
+        run: python3 scripts/release.py check --tag "$GITHUB_REF_NAME" --dist dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: dist/*
+          generate_release_notes: true

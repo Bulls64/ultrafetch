@@ -1,0 +1,40 @@
+name: Bug report
+description: Something Ultrafetch shows wrong, or does not show.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the report. The output of `ultrafetch --json` usually says most of what is needed.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `ultrafetch --version`.
+      placeholder: ultrafetch-cli v0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Linux, macOS, Android (Termux), FreeBSD, OpenBSD, NetBSD, DragonFly, Other]
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: System details
+      description: Version, architecture, desktop and terminal, for example "Windows 11 24H2 ARM64, Windows Terminal".
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: Name the line concerned (CPU, Disk...) and the value you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `ultrafetch --json`
+      description: Remove anything you would rather not share, such as the user or host name.
+      render: json

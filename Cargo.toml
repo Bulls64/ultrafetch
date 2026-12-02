@@ -1,0 +1,66 @@
+[package]
+name = "ultrafetch"
+version = "0.2.0"
+edition = "2021"
+description = "Fast, lightweight system information tool for the terminal"
+license = "MIT"
+authors = ["Bulls64"]
+readme = "README.md"
+repository = "https://github.com/Bulls64/ultrafetch"
+keywords = ["fetch", "system-info", "neofetch", "fastfetch", "cli"]
+categories = ["command-line-utilities"]
+# Files that go into a published crate: the code and what describes it, not
+# the screenshots, release scripts or build output.
+include = ["/src", "/build.rs", "/assets/ultrafetch.ico", "/README.md", "/LICENSE", "/CHANGELOG.md", "/docs/ultrafetch.1"]
+# The binary is declared explicitly below rather than discovered by cargo.
+autobins = false
+
+[lib]
+name = "ultrafetch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultrafetch"
+path = "src/bin/ultrafetch.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Embeds the file properties and icon when building on Windows (see build.rs).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+# Favours speed, then size: one codegen unit and whole-program LTO let the
+# optimiser inline across the crate boundary, and an aborting panic drops the
+# unwinding tables.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+incremental = false
+overflow-checks = false
+
+# Same, tuned for the smallest binary instead of the fastest:
+#   cargo build --profile release-small
+[profile.release-small]
+inherits = "release"
+opt-level = "z"
