@@ -307,7 +307,8 @@ pub fn collect(want: &Want) -> (String, String, Vec<Line>, u64) {
 
         let user = unix::user();
         let host = read("/proc/sys/kernel/hostname").unwrap_or_else(unix::hostname);
-        let kernel = read("/proc/sys/kernel/osrelease").map(|r| format!("Linux {r}"));
+        // Android may forbid the file to apps; uname() tells the same.
+        let kernel = read("/proc/sys/kernel/osrelease").or_else(unix::kernel_release).map(|r| format!("Linux {r}"));
         let uptime_secs = read("/proc/uptime").and_then(|s| s.split('.').next()?.parse().ok()).unwrap_or(0);
         let [theme, icons, font, cursor] = when(want.any(&["Theme", "Icons", "Font", "Cursor"]), unix::appearance);
         let (mem, swap) = when(want.any(&["Memory", "Swap"]), memory);

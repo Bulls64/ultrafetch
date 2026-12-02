@@ -9,7 +9,7 @@
 use super::unix;
 use super::*;
 use std::ffi::{c_int, c_void, CStr, CString};
-use std::mem::{size_of, zeroed};
+use std::mem::{size_of, zeroed, MaybeUninit};
 
 // ---- sysctl ----
 
@@ -53,13 +53,22 @@ fn mib_str(mib: &[c_int]) -> Option<String> {
     text(&buf[..len.min(buf.len())])
 }
 
-/// A fixed-size sysctl value: an integer or a plain C struct. The length check
-/// rejects a value whose width differs from `T`, so a 32-bit kernel reading a
-/// 64-bit field drops the line instead of returning rubbish.
-fn mib_get<T>(mib: &[c_int]) -> Option<T> {
-    let mut v: T = unsafe { zeroed() };
+/// A fixed-size sysctl value, read into zeroed memory that is not yet a `T`.
+/// The length check rejects a value whose width differs from `T`, so a 32-bit
+/// kernel reading a 64-bit field drops the line instead of returning rubbish.
+/// Some C structs hold enums with no zero value (DragonFly's kinfo_proc), which
+/// `zeroed()` refuses at run time: those are read field by field from this.
+fn mib_raw<T>(mib: &[c_int]) -> Option<MaybeUninit<T>> {
+    let mut v = MaybeUninit::<T>::zeroed();
     let mut len = size_of::<T>();
-    (raw_mib(mib, (&mut v as *mut T).cast(), &mut len) && len == size_of::<T>()).then_some(v)
+    (raw_mib(mib, v.as_mut_ptr().cast(), &mut len) && len == size_of::<T>()).then_some(v)
+}
+
+/// A fixed-size sysctl value made only of integers and plain C structs.
+#[cfg(not(target_os = "dragonfly"))]
+fn mib_get<T>(mib: &[c_int]) -> Option<T> {
+    // Filled by the kernel to its full size, so every field is set.
+    mib_raw(mib).map(|v| unsafe { v.assume_init() })
 }
 
 /// Reads a sysctl structure as an array of `T` without describing all of it:
@@ -536,13 +545,21 @@ fn window_manager() -> Option<String> {
 /// Parent id and program name of a process, read from the kernel's process
 /// table. The four systems disagree on both the MIB and the field names, which
 /// is the whole of the difference below.
-#[cfg(any(target_os = "freebsd", target_os = "dragonfly"))]
+#[cfg(target_os = "freebsd")]
 fn proc_parent(pid: u32) -> Option<(u32, String)> {
     let kp: libc::kinfo_proc = mib_get(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid as c_int])?;
-    #[cfg(target_os = "freebsd")]
-    let (ppid, comm) = (kp.ki_ppid, kp.ki_comm);
-    #[cfg(target_os = "dragonfly")]
-    let (ppid, comm) = (kp.kp_ppid, kp.kp_comm);
+    let name = unsafe { CStr::from_ptr(kp.ki_comm.as_ptr()) }.to_string_lossy().into_owned();
+    Some((kp.ki_ppid as u32, name))
+}
+
+// DragonFly's kinfo_proc holds enums (lwpstat, procstat) with no zero value,
+// so it is never built whole: only the two fields needed are read.
+#[cfg(target_os = "dragonfly")]
+fn proc_parent(pid: u32) -> Option<(u32, String)> {
+    let kp = mib_raw::<libc::kinfo_proc>(&[libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PID, pid as c_int])?;
+    let p = kp.as_ptr();
+    let ppid = unsafe { std::ptr::addr_of!((*p).kp_ppid).read() };
+    let comm = unsafe { std::ptr::addr_of!((*p).kp_comm).read() };
     let name = unsafe { CStr::from_ptr(comm.as_ptr()) }.to_string_lossy().into_owned();
     Some((ppid as u32, name))
 }

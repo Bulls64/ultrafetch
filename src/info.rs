@@ -420,7 +420,7 @@ fn is_junk(s: &str) -> bool {
         || ["to be filled", "system product name", "system manufacturer", "default string", "o.e.m.", "not applicable", "not specified", "type1productconfigid"]
             .iter()
             .any(|j| l.contains(j))
-        || ["none", "invalid", "x.x", "rev x.0x", "rev 1.xx", "0123456789", "xxxxx", "all series"].contains(&l.as_str())
+        || ["none", "unknown", "invalid", "x.x", "rev x.0x", "rev 1.xx", "0123456789", "xxxxx", "all series"].contains(&l.as_str())
 }
 
 // ---- Shell and terminal, found by walking up the process tree ----
@@ -537,7 +537,7 @@ mod tests {
 
     #[test]
     fn placeholders() {
-        for junk in ["To Be Filled By O.E.M.", "Default string", "None", "  ", "x.x", "Not Specified", "System Product Name"] {
+        for junk in ["To Be Filled By O.E.M.", "Default string", "None", "unknown", "  ", "x.x", "Not Specified", "System Product Name"] {
             assert!(is_junk(junk), "{junk:?}");
         }
         for real in ["Nonesuch Board", "ThinkPad X1", "B550"] {
@@ -586,6 +586,17 @@ mod unix {
 
     pub fn locale() -> Option<String> {
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| super::env(k))
+    }
+
+    /// The kernel's release, as `uname -r` gives it.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub fn kernel_release() -> Option<String> {
+        let mut u: libc::utsname = unsafe { std::mem::zeroed() };
+        if unsafe { libc::uname(&mut u) } != 0 {
+            return None;
+        }
+        let r = unsafe { CStr::from_ptr(u.release.as_ptr()) }.to_string_lossy().trim().to_string();
+        (!r.is_empty()).then_some(r)
     }
 
     pub fn home() -> String {
