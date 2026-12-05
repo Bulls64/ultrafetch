@@ -105,6 +105,8 @@ jobs:
             cargo test --release
             cargo build --release
             sh scripts/smoke-test.sh target/release/ultrafetch
+            sh packaging/bsd-package.sh build target/release/ultrafetch dist
+            sh packaging/bsd-package.sh test dist/ultrafetch-*-netbsd-*.tgz
 
   openbsd:
     name: Test (OpenBSD, VM)
@@ -119,6 +121,8 @@ jobs:
             cargo test --release
             cargo build --release
             sh scripts/smoke-test.sh target/release/ultrafetch
+            sh packaging/bsd-package.sh build target/release/ultrafetch dist
+            sh packaging/bsd-package.sh test dist/ultrafetch-*-openbsd-*.tgz
 
   dragonfly:
     name: Test (DragonFly, VM)

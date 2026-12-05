@@ -36,7 +36,7 @@ beside the logo of your operating system.
 | Linux | x86_64, aarch64 | Supported (glibc 2.17 or newer); run by CI on x86_64 and aarch64 machines |
 | macOS | x86_64, Apple Silicon | Run by CI on Apple Silicon and Intel machines; not yet tried by hand on a Mac |
 | Android 7.0 or newer (in Termux) | aarch64, x86_64 | Run by CI in the Android emulator (x86_64); not yet tried on a device |
-| FreeBSD, OpenBSD, NetBSD, DragonFly | x86_64 | Experimental: run by CI in virtual machines; not yet tried on real hardware |
+| FreeBSD, OpenBSD, NetBSD, DragonFly | x86_64 | Experimental: run by CI in virtual machines; not yet tried on real hardware. Native packages for OpenBSD and NetBSD |
 
 "Run by CI" means that every push builds Ultrafetch on that system, runs its
 unit tests where Rust runs, and runs the program itself through
@@ -112,6 +112,30 @@ adb push ultrafetch /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/ultrafetch
 adb shell /data/local/tmp/ultrafetch
 ```
+
+### OpenBSD and NetBSD
+
+Each release carries a native package for amd64:
+`ultrafetch-<version>-openbsd-amd64.tgz` and `ultrafetch-<version>-netbsd-amd64.tgz`.
+Download it from the [Releases](../../releases) page, then as root:
+
+```sh
+# OpenBSD: the package does not come from the official mirrors, so it is unsigned
+pkg_add -D unsigned ultrafetch-<version>-openbsd-amd64.tgz
+
+# NetBSD
+pkg_add ultrafetch-<version>-netbsd-amd64.tgz
+```
+
+The package installs the program, its man page, its documentation and the
+bash, zsh and fish completions, under `/usr/local` on OpenBSD and `/usr/pkg`
+on NetBSD; `pkg_delete ultrafetch` removes them all.
+
+OpenBSD keeps its libraries compatible within one release only, so the
+OpenBSD package works on the release that was current when it was built; the
+NetBSD one works on that major version of NetBSD. On other releases, and on
+FreeBSD and DragonFly, build Ultrafetch from source (see below) with the Rust
+the system's packages provide (`pkg_add rust`, or `pkg install rust`).
 
 ### Package managers
 
@@ -394,7 +418,7 @@ without it, the program still builds, without them.
 | --- | --- |
 | Version consistency | The five places holding the version agree (`scripts/release.py check`) |
 | Test (Linux, Windows, macOS) | Clippy, unit tests, a build and the smoke test, on Linux x86_64, Windows x64, macOS Apple Silicon and Intel; Linux aarch64 and Windows ARM64 too in a public repository |
-| Test (FreeBSD, NetBSD, OpenBSD, DragonFly) | Unit tests, a build and the smoke test, in a virtual machine of each |
+| Test (FreeBSD, NetBSD, OpenBSD, DragonFly) | Unit tests, a build and the smoke test, in a virtual machine of each; on OpenBSD and NetBSD, the native package too: built, installed with `pkg_add`, run and removed |
 | Test (Android) | Clippy and builds for aarch64 and x86_64, and the smoke test in the Android emulator |
 | Check | Clippy with the latest Rust for the BSDs and the ARM targets |
 
@@ -405,8 +429,8 @@ unknown option is refused. It can be run by hand too:
 `sh scripts/smoke-test.sh target/release/ultrafetch`.
 
 `.github/workflows/release.yml` runs when a tag such as `v0.2.0` is pushed: it
-builds the Windows installers and portable archives and the Linux, macOS and
-Android archives, smoke-tests them, and prepares a draft release with them,
+builds the Windows installers and portable archives, the Linux, macOS and
+Android archives and the OpenBSD and NetBSD packages, smoke-tests them, and prepares a draft release with them,
 their checksums and the package manager files, ready to be reviewed and
 published.
 
@@ -448,7 +472,7 @@ assets/ultrafetch.ico   program icon
 installer/              Windows installer and release scripts
 docs/example-logo.txt   example logo file in Fastfetch's format
 docs/ultrafetch.1       man page
-packaging/              package manager files generator
+packaging/              package manager files generator, OpenBSD and NetBSD packages
 scripts/smoke-test.sh   runs a built binary and checks its output
 scripts/release.py      version consistency and release checks
 docs/screenshots/       images used in this README
