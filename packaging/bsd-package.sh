@@ -77,7 +77,9 @@ share/zsh/
 share/zsh/site-functions/
 share/zsh/site-functions/_$name
 EOF
-        pkg_create -A "$(arch -s)" -d "-$desc" -D COMMENT="$comment" -D FULLPKGPATH="sysutils/$name" \
+        # OpenBSD's pkg_create reads the description from a file only.
+        printf '%s\n' "$desc" >"$work/descr"
+        pkg_create -A "$(arch -s)" -d "$work/descr" -D COMMENT="$comment" -D FULLPKGPATH="sysutils/$name" \
             -D HOMEPAGE="$homepage" -B "$work/root" -p "$prefix" -f "$work/plist" "$pkg"
     else
         cat >"$work/plist" <<EOF
