@@ -55,6 +55,13 @@ graphics, memory, disks and more) beside the logo of the operating system,
 in the terminal, in a few milliseconds. Written in Rust.
 $homepage"
     pkg=$work/$name-$version.tgz
+    if [ "$os" = OpenBSD ]; then
+        # pkg_add takes the package's name from its file name and refuses a
+        # package whose name inside differs, so the package is named after
+        # the file: version 0.2.0 with the flavors "openbsd" and the arch.
+        # pkg_info and pkg_delete still know it as plain "ultrafetch".
+        pkg=$work/$name-$version-$system-$arch.tgz
+    fi
 
     if [ "$os" = OpenBSD ]; then
         # Packing list: paths relative to the prefix; a directory ends with /.
