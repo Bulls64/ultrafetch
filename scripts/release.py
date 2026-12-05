@@ -50,7 +50,11 @@ ARCHIVES = {
     "linux": [f"{NAME}-{{v}}-linux-{a}.tar.gz" for a in ("x86_64", "aarch64")],
     "macos": [f"{NAME}-{{v}}-macos-{a}.tar.gz" for a in ("aarch64", "x86_64")],
     "android": [f"{NAME}-{{v}}-android-{a}.tar.gz" for a in ("aarch64", "x86_64")],
+    # Native packages, made by packaging/bsd-package.sh.
+    "openbsd": [f"{NAME}-{{v}}-openbsd-amd64.tgz"],
+    "netbsd": [f"{NAME}-{{v}}-netbsd-amd64.tgz"],
 }
+PKG_MEMBERS = {"+CONTENTS", f"bin/{NAME}", f"man/man1/{NAME}.1"}
 TAR_MEMBERS = {NAME, "README.md", "LICENSE", f"{NAME}.1"}
 ZIP_MEMBERS = {f"{NAME}.exe", "README.md", "LICENSE"}
 
@@ -109,7 +113,16 @@ def check_dist(r, dist, version, platforms):
             r.fail(f"{name} missing")
             continue
         data = path.read_bytes()
-        if name.endswith(".tar.gz"):
+        if name.endswith(".tgz"):
+            # A pkg_add package: its packing list, then the files under the prefix.
+            with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                members = {m.name.removeprefix("./"): m for m in t.getmembers() if m.isfile()}
+                missing = PKG_MEMBERS - set(members)
+                if missing:
+                    r.fail(f"{name}: package without {sorted(missing)}")
+                    continue
+                check_binary(r, name, t.extractfile(members[f"bin/{NAME}"]).read(), version)
+        elif name.endswith(".tar.gz"):
             top = name[: -len(".tar.gz")]
             with tarfile.open(fileobj=io.BytesIO(data)) as t:
                 members = {m.name: m for m in t.getmembers() if m.isfile()}

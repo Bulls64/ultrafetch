@@ -9,6 +9,8 @@ the earlier window-based prototype is gone.
 
 - Linux, macOS, FreeBSD, OpenBSD, NetBSD and DragonFly support, beside Windows.
 - ARM64 builds for Windows and Linux.
+- Native packages for OpenBSD and NetBSD (amd64), installed with `pkg_add`,
+  with the man page and the bash, zsh and fish completions.
 - Android builds (aarch64, x86_64) for Termux: the OS line gives the Android
   version and Host the device, read from the system properties.
 - `--short` and `--shorter`, preset selections of lines.

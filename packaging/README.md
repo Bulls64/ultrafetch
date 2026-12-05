@@ -68,6 +68,24 @@ git add PKGBUILD .SRCINFO && git commit -m "ultrafetch-bin <version>" && git pus
 An AUR account with an SSH key is needed. The package installs the binary,
 the man page, the licence and the completions.
 
+## OpenBSD and NetBSD
+
+These are not in the zip: the release itself carries native packages,
+`ultrafetch-<version>-openbsd-amd64.tgz` and `ultrafetch-<version>-netbsd-amd64.tgz`,
+made by `bsd-package.sh` with each system's own `pkg_create`, in a virtual
+machine of that system. CI builds them on every push too, installs them with
+`pkg_add`, runs the installed program and removes it again. On an OpenBSD or
+NetBSD machine, from the repository:
+
+```sh
+cargo build --release
+sh packaging/bsd-package.sh build target/release/ultrafetch dist
+doas sh packaging/bsd-package.sh test dist/ultrafetch-*-openbsd-*.tgz   # installs, checks, removes
+```
+
+Getting into the official trees (OpenBSD ports, pkgsrc) is a separate step:
+a port that builds from source, submitted to each project's mailing list.
+
 ## crates.io
 
 Not part of the zip: `cargo publish` from the repository uploads the source,

@@ -144,9 +144,53 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # Native packages, made and tried in a virtual machine of each system with
+  # its own pkg_create and pkg_add (packaging/bsd-package.sh).
+  openbsd:
+    name: OpenBSD package (amd64)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg_add rust
+          run: |
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+            sh packaging/bsd-package.sh build target/release/ultrafetch dist
+            sh packaging/bsd-package.sh test dist/ultrafetch-*-openbsd-*.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openbsd
+          path: dist/*.tgz
+          if-no-files-found: error
+
+  netbsd:
+    name: NetBSD package (amd64)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vmactions/netbsd-vm@v1
+        with:
+          usesh: true
+          prepare: /usr/sbin/pkg_add rust
+          run: |
+            cargo build --release
+            sh scripts/smoke-test.sh target/release/ultrafetch
+            sh packaging/bsd-package.sh build target/release/ultrafetch dist
+            sh packaging/bsd-package.sh test dist/ultrafetch-*-netbsd-*.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: netbsd
+          path: dist/*.tgz
+          if-no-files-found: error
+
   release:
     name: Draft release
-    needs: [windows, linux, macos, android]
+    needs: [windows, linux, macos, android, openbsd, netbsd]
     # A manual run only builds the packages; releasing needs a tag.
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
