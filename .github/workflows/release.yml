@@ -213,7 +213,7 @@ jobs:
       # checksums match: nothing is published otherwise.
       - name: Verify the release files
         run: python3 scripts/release.py check --tag "$GITHUB_REF_NAME" --dist dist
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: dist/*
